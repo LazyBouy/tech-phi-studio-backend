@@ -11,9 +11,11 @@
 |-----------------------|----------------------------|--------------------------------------------|
 | Framework             | Django 5.x                 | Latest stable                              |
 | API Layer             | Django REST Framework (DRF)| Primary API for React frontend             |
-| CMS                   | Wagtail (recommended)      | Confirm before installing                  |
-| Database              | PostgreSQL                 | Never SQLite in production                 |
-| Auth                  | TBD (JWT vs sessions)      | Confirm strategy before implementing       |
+| CMS                   | Wagtail (confirmed)        | Headless, Wagtail API v2 consumed by Next.js |
+| Database              | Two PostgreSQL databases via `DATABASE_ROUTERS` | `tech_phi_cms` (default) for Wagtail; `tech_phi_app` (app_db) for custom apps. Never SQLite in production. No cross-database foreign keys. |
+| Auth                  | JWT in httpOnly cookies — djangorestframework-simplejwt + dj-rest-auth + django-allauth (confirmed) | Wagtail admin keeps Django sessions — do NOT change |
+| Admin UI (CMS)        | Wagtail Admin              | Page tree, StreamField editor, publishing workflow. Do NOT replace with django-unfold. |
+| Admin UI (custom apps)| django-unfold              | technologies, quiz, contact, users. Do NOT use for CMS content. |
 | Task Queue            | Celery + Redis (if needed) | Only add when async tasks are confirmed    |
 | Media Storage         | TBD (local vs S3)          | Confirm before wiring up                   |
 | Environment Config    | django-environ             | All secrets via `.env`, never hardcoded    |
@@ -35,9 +37,11 @@
 │   ├── urls.py               ← Root URL config
 │   └── wsgi.py
 ├── apps/                     ← All Django apps live here
-│   ├── content/              ← CMS/page content app
-│   ├── api/                  ← DRF viewsets and serializers
-│   └── users/                ← Auth and user management
+│   ├── cms/                  ← Wagtail page models, StreamField, snippets
+│   ├── technologies/         ← Technology stack data (categories, icons)
+│   ├── quiz/                 ← Quiz flow, submissions, results
+│   ├── contact/              ← Contact form submissions
+│   └── users/                ← JWT auth, client portal access
 ├── requirements/
 │   ├── base.txt
 │   ├── development.txt
@@ -62,6 +66,12 @@ When creating a new Django app:
 - **Always review a migration before applying it** — show me the migration file first.
 - Never use `makemigrations --merge` without explaining what conflict is being resolved.
 - Never delete or squash a migration without explicit discussion.
+- **Dual-database setup**: Migrations must always be applied to both databases separately:
+  ```bash
+  python manage.py migrate --database=default   # CMS tables (tech_phi_cms)
+  python manage.py migrate --database=app_db    # Application tables (tech_phi_app)
+  ```
+  Never use cross-database foreign keys. Cross-references between databases are handled in Python (serializers or service functions only).
 - Every model must have:
   - `created_at = models.DateTimeField(auto_now_add=True)`
   - `updated_at = models.DateTimeField(auto_now=True)`
@@ -119,9 +129,7 @@ All API endpoints must follow this pattern:
 
 ---
 
-## 📝 CMS Architecture (Wagtail)
-
-If using Wagtail as the CMS:
+## 📝 CMS Architecture (Wagtail — confirmed)
 
 ### Page Model Rules
 - Every editable page type gets its own Wagtail `Page` subclass.
